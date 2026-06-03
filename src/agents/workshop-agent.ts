@@ -11,6 +11,7 @@
  * 2. When a message arrives, injects it via pi.sendUserMessage()
  * 3. On agent_end, captures the response and writes it back to the DB
  * 4. Respects routing scopes — only reads messages matching allowed scopes
+ * 5. Tracks per-phase response counts to prevent runaway conversation loops
  */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
@@ -18,6 +19,10 @@ import { MessageBus } from "../ipc/bus.ts";
 import type { BusMessage, MessageScope, PhaseNumber } from "../types.ts";
 
 const POLL_INTERVAL_MS = 1500;
+/** Max responses an agent will give per phase to non-facilitator messages */
+const MAX_PEER_RESPONSES_PER_PHASE = 2;
+/** Max total responses per phase (facilitator + peer combined) */
+const MAX_TOTAL_RESPONSES_PER_PHASE = 5;
 
 export default function workshopAgent(pi: ExtensionAPI) {
   const dbPath = process.env.WORKSHOP_DB_PATH;
@@ -37,24 +42,35 @@ export default function workshopAgent(pi: ExtensionAPI) {
   let allowedScopes: MessageScope[] = scopesJson
     ? JSON.parse(scopesJson)
     : ["facilitator-only"];
-  // In isolated mode, contributions go to facilitator only (not broadcast)
-  // In other modes, contributions are broadcast (to_agent: null)
-  let contributionTarget: string | null = allowedScopes.length === 1 && allowedScopes[0] === "facilitator-only"
-    ? "facilitator"
-    : null;
 
-  /**
-   * Update the allowed scopes (called when phase transitions happen).
-   * The facilitator sends scope updates via steer messages with metadata.
-   */
-  function updateScopes(scopes: MessageScope[]) {
-    allowedScopes = scopes;
-    // If only facilitator-only scope, we're in isolated mode — send to facilitator
-    // Otherwise, broadcast
-    contributionTarget = scopes.length === 1 && scopes[0] === "facilitator-only"
+  // Contribution routing
+  let contributionTarget: string | null = computeContributionTarget(allowedScopes);
+
+  // Per-phase response tracking to prevent runaway loops
+  let phaseResponseCount = 0;
+  let phasePeerResponseCount = 0;
+  /** The message that triggered the current processing */
+  let currentTriggerMessage: BusMessage | null = null;
+
+  function computeContributionTarget(scopes: MessageScope[]): string | null {
+    return scopes.length === 1 && scopes[0] === "facilitator-only"
       ? "facilitator"
       : null;
-    console.error(`[workshop-agent] ${agentName} scopes updated: ${JSON.stringify(scopes)}, target: ${contributionTarget ?? 'broadcast'}`);
+  }
+
+  function resetPhaseCounters() {
+    phaseResponseCount = 0;
+    phasePeerResponseCount = 0;
+    console.error(`[workshop-agent] ${agentName} phase counters reset`);
+  }
+
+  function updateScopes(scopes: MessageScope[]) {
+    allowedScopes = scopes;
+    contributionTarget = computeContributionTarget(scopes);
+    console.error(
+      `[workshop-agent] ${agentName} scopes updated: ${JSON.stringify(scopes)}, ` +
+      `target: ${contributionTarget ?? "broadcast"}`,
+    );
   }
 
   /**
@@ -64,7 +80,6 @@ export default function workshopAgent(pi: ExtensionAPI) {
     const phaseLabel = `Phase ${msg.phase}`;
     const header = `[Workshop — ${phaseLabel}]`;
 
-    // Handle special message types
     if (msg.type === "steer") {
       return `${header}\n[Facilitator steering]: ${msg.content}`;
     }
@@ -75,9 +90,15 @@ export default function workshopAgent(pi: ExtensionAPI) {
       return `${header}\n[Facilitator Summary]:\n${msg.content}`;
     }
 
-    // Regular messages: attribute to sender
     const from = msg.from_agent === "facilitator" ? "Facilitator" : msg.from_agent;
     return `${header}\n[${from}]: ${msg.content}`;
+  }
+
+  /**
+   * Check if a message is from the facilitator (not a peer agent).
+   */
+  function isFacilitatorMessage(msg: BusMessage): boolean {
+    return msg.from_agent === "facilitator";
   }
 
   function poll() {
@@ -87,7 +108,7 @@ export default function workshopAgent(pi: ExtensionAPI) {
       const messages = bus.readNew(agentName, allowedScopes);
 
       for (const msg of messages) {
-        // Handle scope update messages (metadata-driven)
+        // --- 1. Handle metadata (scope/phase updates) always, even if we skip injection ---
         if (msg.metadata) {
           try {
             const meta = JSON.parse(msg.metadata);
@@ -95,31 +116,56 @@ export default function workshopAgent(pi: ExtensionAPI) {
               updateScopes(meta.updateScopes);
             }
             if (meta.updatePhase !== undefined) {
-              currentPhase = meta.updatePhase;
+              const newPhase = meta.updatePhase as PhaseNumber;
+              if (newPhase !== currentPhase) {
+                currentPhase = newPhase;
+                resetPhaseCounters();
+              }
             }
-          } catch { /* ignore parse errors */ }
-        }
-
-        // Skip purely mechanical messages (scope updates, silent steers)
-        if (msg.metadata) {
-          try {
-            const meta = JSON.parse(msg.metadata);
+            // Skip silent/mechanical messages
             if (meta.silent || (meta.updateScopes && !msg.content.trim())) {
-              continue; // Mechanical message, no content to inject
+              continue;
             }
           } catch { /* inject it */ }
         }
 
-        // Inject the message into the agent's conversation
+        // --- 2. Skip messages from old phases ---
+        if (msg.phase !== currentPhase) {
+          console.error(
+            `[workshop-agent] ${agentName} skipping message from phase ${msg.phase} (current: ${currentPhase})`,
+          );
+          continue;
+        }
+
+        // --- 3. Enforce per-phase response limits ---
+        const isFromFacilitator = isFacilitatorMessage(msg);
+
+        if (!isFromFacilitator) {
+          // Peer message — check peer response limit
+          if (phasePeerResponseCount >= MAX_PEER_RESPONSES_PER_PHASE) {
+            console.error(
+              `[workshop-agent] ${agentName} skipping peer message (limit ${MAX_PEER_RESPONSES_PER_PHASE} reached)`,
+            );
+            continue;
+          }
+        }
+
+        if (phaseResponseCount >= MAX_TOTAL_RESPONSES_PER_PHASE) {
+          console.error(
+            `[workshop-agent] ${agentName} skipping message (total limit ${MAX_TOTAL_RESPONSES_PER_PHASE} reached)`,
+          );
+          continue;
+        }
+
+        // --- 4. Inject the message ---
         isProcessing = true;
+        currentTriggerMessage = msg;
         const formatted = formatMessage(msg);
 
         if (!hasHadFirstMessage) {
-          // First message: send directly (agent is idle, no streaming)
           hasHadFirstMessage = true;
           pi.sendUserMessage(formatted);
         } else {
-          // Subsequent messages: use followUp to avoid throwing if streaming
           pi.sendUserMessage(formatted, { deliverAs: "followUp" });
         }
 
@@ -134,7 +180,10 @@ export default function workshopAgent(pi: ExtensionAPI) {
   // Capture agent responses and write back to the message bus
   pi.on("agent_end", async (event) => {
     if (!isProcessing) return;
+
+    const triggerMsg = currentTriggerMessage;
     isProcessing = false;
+    currentTriggerMessage = null;
 
     const assistantMessages = (event.messages ?? []).filter(
       (m: any) => m.role === "assistant",
@@ -148,12 +197,6 @@ export default function workshopAgent(pi: ExtensionAPI) {
 
     if (texts.length > 0) {
       const response = texts.join("\n\n");
-      // Determine the scope for the response:
-      // Use the most permissive scope (last one) so other agents can see it
-      // In isolated mode: "facilitator-only" (only scope)
-      // In presentation mode: "presentation:agentName" (agents read this)
-      // In paired mode: "pair:id" 
-      // In moderated/open: "moderated" or "open"
       const responseScope = allowedScopes[allowedScopes.length - 1] ?? "facilitator-only";
 
       bus.send({
@@ -164,6 +207,17 @@ export default function workshopAgent(pi: ExtensionAPI) {
         type: "contribution",
         content: response,
       });
+
+      // Update response counters
+      phaseResponseCount++;
+      if (triggerMsg && !isFacilitatorMessage(triggerMsg)) {
+        phasePeerResponseCount++;
+      }
+
+      console.error(
+        `[workshop-agent] ${agentName} responded (phase ${currentPhase}, ` +
+        `total: ${phaseResponseCount}, peer: ${phasePeerResponseCount})`,
+      );
     }
   });
 
