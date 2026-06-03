@@ -6,7 +6,9 @@
  */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import type { WorkshopState } from "./types.ts";
+import type { WorkshopState, PhaseNumber } from "./types.ts";
+import { PHASE_LABELS } from "./types.ts";
+import { isPhaseOverBudget, phaseElapsedMs, formatElapsed } from "./bookkeeper/state-machine.ts";
 import { TmuxManager } from "./tmux/manager.ts";
 import { isInsideTmux } from "./tmux/detect.ts";
 import { buildFacilitatorPrompt } from "./facilitator/system-prompt.ts";
@@ -24,6 +26,10 @@ export default function workshopMode(pi: ExtensionAPI) {
   let tmuxManager: TmuxManager | null = null;
   let activityPollTimer: ReturnType<typeof setInterval> | null = null;
   let facilitatorBus: MessageBus | null = null;
+  /** Track whether we've already nudged the facilitator for the current phase */
+  let hasNudgedForPhase: PhaseNumber | null = null;
+  /** Track the phase when agents were last checked, to reset nudge on transition */
+  let lastPolledPhase: PhaseNumber | null = null;
 
   // --- State accessors ---
 
@@ -58,21 +64,68 @@ export default function workshopMode(pi: ExtensionAPI) {
     return tmuxManager;
   }
 
-  // --- Activity polling ---
+  // --- Activity polling + milestone detection ---
 
   function pollAgentActivity(): void {
-    if (!workshopState) return;
+    if (!workshopState || workshopState.status !== "running") return;
+    if (workshopState.currentPhase === 0 || workshopState.currentPhase === 6) return;
 
     try {
       if (!facilitatorBus) {
         facilitatorBus = new MessageBus(workshopState.dbPath);
       }
+
+      // Reset nudge tracking on phase change
+      if (lastPolledPhase !== workshopState.currentPhase) {
+        lastPolledPhase = workshopState.currentPhase;
+        hasNudgedForPhase = null;
+      }
+
+      // Update exchange counts
       for (const [name, agent] of workshopState.agents) {
         const count = facilitatorBus.getAgentExchangeCount(name);
         if (count > agent.exchangeCount) {
           agent.exchangeCount = count;
           agent.lastActivityMs = Date.now();
         }
+      }
+
+      // Don't nudge twice for the same phase
+      if (hasNudgedForPhase === workshopState.currentPhase) return;
+
+      // --- Milestone detection ---
+      const phase = workshopState.currentPhase;
+      const agentCount = workshopState.agents.size;
+      const contributionCounts = facilitatorBus.getContributionCounts(phase);
+      const agentsWithContributions = contributionCounts.size;
+      const allResponded = agentsWithContributions >= agentCount;
+      const overBudget = isPhaseOverBudget(workshopState);
+      const elapsed = phaseElapsedMs(workshopState);
+
+      let nudgeMessage: string | null = null;
+
+      if (allResponded) {
+        nudgeMessage =
+          `All ${agentCount} agents have responded in Phase ${phase} ` +
+          `(${PHASE_LABELS[phase]}). Time elapsed: ${formatElapsed(elapsed)}. ` +
+          `Review their contributions and use workshop_check_in to present a summary to the user.`;
+      } else if (overBudget) {
+        nudgeMessage =
+          `Phase ${phase} (${PHASE_LABELS[phase]}) has exceeded its time budget ` +
+          `(${formatElapsed(elapsed)}). ${agentsWithContributions}/${agentCount} agents responded. ` +
+          `Consider proceeding with available responses — use workshop_check_in to present a summary.`;
+      }
+
+      if (nudgeMessage) {
+        hasNudgedForPhase = workshopState.currentPhase;
+        pi.sendMessage(
+          {
+            customType: "workshop-milestone",
+            content: nudgeMessage,
+            display: false,
+          },
+          { triggerTurn: true },
+        );
       }
     } catch {
       // Ignore polling errors
