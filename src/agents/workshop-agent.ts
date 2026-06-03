@@ -106,58 +106,59 @@ export default function workshopAgent(pi: ExtensionAPI) {
 
     try {
       const messages = bus.readNew(agentName, allowedScopes);
+      if (messages.length === 0) return;
 
+      // --- Pass 1: Pre-scan ALL messages for metadata updates ---
+      // This ensures phase transitions take effect before we decide
+      // which messages to inject, preventing stale-phase processing.
       for (const msg of messages) {
-        // --- 1. Handle metadata (scope/phase updates) always, even if we skip injection ---
+        if (!msg.metadata) continue;
+        try {
+          const meta = JSON.parse(msg.metadata);
+          if (meta.updateScopes) {
+            updateScopes(meta.updateScopes);
+          }
+          if (meta.updatePhase !== undefined) {
+            const newPhase = meta.updatePhase as PhaseNumber;
+            if (newPhase !== currentPhase) {
+              currentPhase = newPhase;
+              resetPhaseCounters();
+            }
+          }
+        } catch { /* ignore */ }
+      }
+
+      // --- Pass 2: Find the first message to inject ---
+      for (const msg of messages) {
+        // Skip silent/mechanical messages
         if (msg.metadata) {
           try {
             const meta = JSON.parse(msg.metadata);
-            if (meta.updateScopes) {
-              updateScopes(meta.updateScopes);
-            }
-            if (meta.updatePhase !== undefined) {
-              const newPhase = meta.updatePhase as PhaseNumber;
-              if (newPhase !== currentPhase) {
-                currentPhase = newPhase;
-                resetPhaseCounters();
-              }
-            }
-            // Skip silent/mechanical messages
             if (meta.silent || (meta.updateScopes && !msg.content.trim())) {
               continue;
             }
           } catch { /* inject it */ }
         }
 
-        // --- 2. Skip messages from old phases ---
+        // Skip messages from old phases
         if (msg.phase !== currentPhase) {
-          console.error(
-            `[workshop-agent] ${agentName} skipping message from phase ${msg.phase} (current: ${currentPhase})`,
-          );
           continue;
         }
 
-        // --- 3. Enforce per-phase response limits ---
+        // Enforce per-phase response limits
         const isFromFacilitator = isFacilitatorMessage(msg);
 
         if (!isFromFacilitator) {
-          // Peer message — check peer response limit
           if (phasePeerResponseCount >= MAX_PEER_RESPONSES_PER_PHASE) {
-            console.error(
-              `[workshop-agent] ${agentName} skipping peer message (limit ${MAX_PEER_RESPONSES_PER_PHASE} reached)`,
-            );
             continue;
           }
         }
 
         if (phaseResponseCount >= MAX_TOTAL_RESPONSES_PER_PHASE) {
-          console.error(
-            `[workshop-agent] ${agentName} skipping message (total limit ${MAX_TOTAL_RESPONSES_PER_PHASE} reached)`,
-          );
           continue;
         }
 
-        // --- 4. Inject the message ---
+        // Inject the message
         isProcessing = true;
         currentTriggerMessage = msg;
         const formatted = formatMessage(msg);
