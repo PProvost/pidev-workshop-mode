@@ -3,6 +3,8 @@
 > **Status**: Draft v1  
 > **Date**: 2026-06-02  
 > **Scope**: A pi extension that facilitates structured multi-agent workshopping sessions for collaborative ideation and consensus-building.
+>
+> **Note**: This is the original design specification. The implementation diverged in several areas based on discoveries during development and testing. See [Implementation Notes](#implementation-notes) at the end of this document for the as-built state, and the commit history for detailed rationale.
 
 ---
 
@@ -1221,3 +1223,59 @@ The workshop protocol draws from established human facilitation methods:
 | **Six Thinking Hats** (de Bono) | Parallel thinking modes. The facilitator can switch the whole room's mode. Directly inspired the hat-switching rounds in Phase 4. |
 | **Delphi Method** | Iterative rounds with facilitator-synthesized feedback. The pattern of anonymous independent work → aggregation → revision → repeat. Influenced the overall iterative structure and the facilitator's role as synthesizer between rounds. |
 | **World Café** | Small group rotation and cross-pollination. Influenced the pair rotation option in Phase 3 — with 4+ agents, pairs can rotate to maximize cross-pollination of ideas. |
+
+---
+
+## Implementation Notes
+
+> As-built state as of v0.1.0. See the commit history for detailed rationale behind each change.
+
+### tmux Layout: Panes, Not Windows
+
+The design spec called for separate tmux **windows** per agent (Section 8.1). The implementation uses **panes** within a single window instead: the facilitator occupies the left pane at full height (~40% width), and agents tile in a grid on the right (~60% width). This keeps all agents visible alongside the facilitator without switching windows. The `main-vertical` layout is applied after each agent spawn, and focus is returned to the facilitator pane automatically.
+
+### Simplified Bookkeeper
+
+The design spec described six bookkeeper modules (Section 11.1): `state-machine.ts`, `router.ts`, `timer.ts`, `tracker.ts`, `convergence.ts`, and `board-writer.ts`. The implementation has three: `state-machine.ts`, `router.ts`, and `board-writer.ts`.
+
+- **`timer.ts`** — Time-boxing is handled inline via `isPhaseOverBudget()` in the state machine and checked in the activity poller.
+- **`tracker.ts`** — Agent activity tracking is done directly in `index.ts`'s activity polling loop using `MessageBus.getAgentExchangeCount()`.
+- **`convergence.ts`** — Convergence heuristics (shared vocabulary analysis, position shift detection) were not implemented. The facilitator LLM handles convergence judgment through its synthesis, which proved sufficient in testing.
+
+Similarly, `facilitator/synthesis.ts`, `ipc/cursor.ts`, and `personas/types.ts` from the design were not needed — their functionality is covered by inline code, the `MessageBus.readNew()` method, and `types.ts` respectively.
+
+### Auto-Nudge: Extension Drives the Facilitator
+
+The design spec described the facilitator as actively monitoring agent progress (Section 5.2: "Wait for all agents to complete or for the time box to expire"). In practice, the facilitator LLM is passive — it only acts when a user message or injected message triggers a turn. Without intervention, the facilitator would sit idle after agents finish a phase.
+
+The implementation adds an **auto-nudge** mechanism: the activity poller (every 5 seconds) checks whether all agents have contributed in the current phase or the time budget has expired. When a milestone is detected, it injects a message via `pi.sendMessage()` with `triggerTurn: true`, including the full text of agent contributions. This gives the facilitator everything it needs to synthesize without manually reading tmux panes or querying the database.
+
+For multi-round phases (e.g., hat-switching in Phase 4), the nudge tracks contribution count and re-fires when new responses arrive after a hat switch.
+
+### Agent Response Limits
+
+The design spec mentioned `maxTurnsPerAgent` in `PhaseConfig` (Section 5.2) but left enforcement to the bookkeeper. In practice, unbounded agent-to-agent messaging caused **runaway conversation loops** — agents would see each other's contributions and respond endlessly, generating dozens of messages and advancing their cursors past phase transition messages.
+
+The implementation enforces limits in the agent-side extension: **2 peer responses** and **5 total responses** per agent per phase. Facilitator messages (steers, hat switches, prompts) always count toward the total but not the peer limit. Counters reset on phase transition.
+
+### Two-Pass Message Polling
+
+The agent-side extension polls the SQLite bus for new messages. A critical bug emerged: when a message batch contained both old-phase peer messages and new-phase scope updates, the agent would process the old-phase message first (by ID order), use up response slots, and only see the phase transition on the next poll — by which time its cursor had advanced past the transition.
+
+The fix: the poll now does **two passes** over each batch. Pass 1 pre-scans all messages for metadata (scope and phase updates). Pass 2 then selects the first injectable message, now with the correct phase context. This ensures phase transitions take effect before any message is processed.
+
+### Isolated Mode Routing
+
+The design spec's `facilitator-only` scope was intended to mean "only the facilitator can see this." In practice, all agents read from this scope, so broadcast contributions (`to_agent: null`) on `facilitator-only` were visible to everyone — breaking Phase 1 isolation.
+
+The fix: in isolated mode, agent contributions are addressed specifically to `"facilitator"` (`to_agent: "facilitator"`) rather than broadcast. The `readNew` query filters by `to_agent`, so other agents don't see them. The facilitator's queries (`getPhaseMessages`, `getContributionCounts`) don't filter by `to_agent`, so they still find all contributions.
+
+### Phase Transition Auto-Prompts
+
+The design spec assumed the facilitator would manually send prompts to agents after each phase transition. In practice, the facilitator sometimes forgot to prompt all agents — particularly in Phase 3 where it would steer the unpaired agent but leave the pair without instructions.
+
+The fix: `workshop_transition` now automatically sends a default phase prompt to all agents after the scope update. The facilitator can override with a custom `phasePrompt` parameter. Default prompts are phase-appropriate (e.g., Phase 3 includes pair assignments).
+
+### Non-tmux Fallback: Not Implemented
+
+The design spec described a headless fallback mode for non-tmux environments (Section 8.4). This was deferred — the extension requires tmux and shows an error if it's not available.
