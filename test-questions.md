@@ -25,10 +25,6 @@
 - **Bugs found**: Auto-nudge not firing for Phase 3+ (added diagnostic logging), multi-round nudge blocked in Phase 4 (fixed with contribution count tracking)
 - **Also partially covers**: #4 (custom personas), #7 (multiple hat rounds)
 
----
-
-## Untested — Expanding Coverage
-
 ### 4. Custom Personas (3 Custom Agents, Phases 1→4→End)
 > *"Should our developer documentation live in the repo alongside code, or in a separate docs site?"*
 
