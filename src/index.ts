@@ -112,16 +112,33 @@ export default function workshopMode(pi: ExtensionAPI) {
 
       let nudgeMessage: string | null = null;
 
-      if (allResponded) {
-        nudgeMessage =
-          `All ${agentCount} agents have responded in Phase ${phase} ` +
-          `(${PHASE_LABELS[phase]}). Time elapsed: ${formatElapsed(elapsed)}. ` +
-          `Review their contributions and use workshop_check_in to present a summary to the user.`;
-      } else if (overBudget) {
-        nudgeMessage =
-          `Phase ${phase} (${PHASE_LABELS[phase]}) has exceeded its time budget ` +
-          `(${formatElapsed(elapsed)}). ${agentsWithContributions}/${agentCount} agents responded. ` +
-          `Consider proceeding with available responses — use workshop_check_in to present a summary.`;
+      if (allResponded || overBudget) {
+        // Build the nudge with actual contribution content
+        const phaseMessages = facilitatorBus.getPhaseMessages(phase);
+        const contributions = phaseMessages.filter(
+          (m) => m.type === "contribution",
+        );
+
+        // Only include contributions added since last nudge
+        const newContributions = lastNudgedContributionCount
+          ? contributions.slice(lastNudgedContributionCount)
+          : contributions;
+
+        const header = allResponded
+          ? `All ${agentCount} agents have responded in Phase ${phase} (${PHASE_LABELS[phase]}). Time elapsed: ${formatElapsed(elapsed)}.`
+          : `Phase ${phase} (${PHASE_LABELS[phase]}) has exceeded its time budget (${formatElapsed(elapsed)}). ${agentsWithContributions}/${agentCount} agents responded.`;
+
+        const agentSummaries = newContributions
+          .map((c) => {
+            // Truncate long contributions to keep context manageable
+            const content = c.content.length > 1500
+              ? c.content.slice(0, 1500) + "\n... (truncated)"
+              : c.content;
+            return `### ${c.from_agent}\n${content}`;
+          })
+          .join("\n\n");
+
+        nudgeMessage = `${header}\n\n## Agent Contributions\n\n${agentSummaries}\n\nUse workshop_check_in to present a summary to the user, then proceed with the workshop plan.`;
       }
 
       if (nudgeMessage) {
