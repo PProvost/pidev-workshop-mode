@@ -30,6 +30,8 @@ export default function workshopMode(pi: ExtensionAPI) {
   let hasNudgedForPhase: PhaseNumber | null = null;
   /** Track the phase when agents were last checked, to reset nudge on transition */
   let lastPolledPhase: PhaseNumber | null = null;
+  /** Track contribution count at last nudge, for multi-round re-nudging */
+  let lastNudgedContributionCount: number | null = null;
 
   // --- State accessors ---
 
@@ -79,6 +81,7 @@ export default function workshopMode(pi: ExtensionAPI) {
       if (lastPolledPhase !== workshopState.currentPhase) {
         lastPolledPhase = workshopState.currentPhase;
         hasNudgedForPhase = null;
+        lastNudgedContributionCount = null;
       }
 
       // Update exchange counts
@@ -90,17 +93,22 @@ export default function workshopMode(pi: ExtensionAPI) {
         }
       }
 
-      // Don't nudge twice for the same phase
-      if (hasNudgedForPhase === workshopState.currentPhase) return;
-
       // --- Milestone detection ---
       const phase = workshopState.currentPhase;
       const agentCount = workshopState.agents.size;
       const contributionCounts = facilitatorBus.getContributionCounts(phase);
       const agentsWithContributions = contributionCounts.size;
+      const totalContributions = Array.from(contributionCounts.values()).reduce((a, b) => a + b, 0);
       const allResponded = agentsWithContributions >= agentCount;
       const overBudget = isPhaseOverBudget(workshopState);
       const elapsed = phaseElapsedMs(workshopState);
+
+      // Don't nudge twice for the same milestone
+      if (hasNudgedForPhase === workshopState.currentPhase) {
+        // But DO re-nudge if contribution count has grown significantly
+        // (handles multi-round phases like hat-switching in Phase 4)
+        if (totalContributions <= (lastNudgedContributionCount ?? 0)) return;
+      }
 
       let nudgeMessage: string | null = null;
 
@@ -118,6 +126,11 @@ export default function workshopMode(pi: ExtensionAPI) {
 
       if (nudgeMessage) {
         hasNudgedForPhase = workshopState.currentPhase;
+        lastNudgedContributionCount = totalContributions;
+        console.error(
+          `[workshop-poll] NUDGE phase=${phase} agents=${agentsWithContributions}/${agentCount} ` +
+          `contribs=${totalContributions} elapsed=${formatElapsed(elapsed)}`,
+        );
         pi.sendMessage(
           {
             customType: "workshop-milestone",
@@ -126,9 +139,14 @@ export default function workshopMode(pi: ExtensionAPI) {
           },
           { triggerTurn: true },
         );
+      } else if (agentsWithContributions > 0) {
+        console.error(
+          `[workshop-poll] waiting phase=${phase} agents=${agentsWithContributions}/${agentCount} ` +
+          `contribs=${totalContributions} elapsed=${formatElapsed(elapsed)}`,
+        );
       }
-    } catch {
-      // Ignore polling errors
+    } catch (err) {
+      console.error("[workshop-poll] ERROR:", err);
     }
   }
 
