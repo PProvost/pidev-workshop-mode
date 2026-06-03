@@ -33,10 +33,21 @@ export function buildAgentCommand(opts: {
   // Quote paths and values that may contain spaces or special characters
   const q = (s: string) => `"${s.replace(/"/g, '\\"')}"`;
 
+  // Forward Google Cloud credentials so pi-anthropic-vertex loads correctly
+  // in spawned panes, which may not inherit the parent shell's environment.
+  const googleEnv: string[] = [];
+  if (process.env.GOOGLE_CLOUD_PROJECT) {
+    googleEnv.push(`GOOGLE_CLOUD_PROJECT=${q(process.env.GOOGLE_CLOUD_PROJECT)}`);
+  }
+  if (process.env.GOOGLE_CLOUD_LOCATION) {
+    googleEnv.push(`GOOGLE_CLOUD_LOCATION=${q(process.env.GOOGLE_CLOUD_LOCATION)}`);
+  }
+
   const envVars = [
     `WORKSHOP_DB_PATH=${q(opts.dbPath)}`,
     `WORKSHOP_AGENT_NAME=${q(opts.agentName)}`,
     `WORKSHOP_SCOPES='${JSON.stringify(opts.scopes)}'`,
+    ...googleEnv,
   ].join(" ");
 
   let cmd = `env ${envVars} pi --no-session`;

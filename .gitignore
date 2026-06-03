@@ -8,3 +8,5 @@ spike/node_modules/
 spike/package-lock.json
 package-lock.json
 workshop-board.md
+.vscode/
+.codeboarding/
