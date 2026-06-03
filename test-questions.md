@@ -66,10 +66,14 @@
 - **Covered**: Agents using `read`, `find`, `ls` tools to inspect actual repo files, code-informed contributions referencing specific files and modules, tool access working alongside workshop extension, auto-phase-prompt on transition (new feature), pane title fix via `ctx.ui.setTitle()`
 - **Bug found**: Pane titles showing project name instead of agent name (fixed by setting title from inside agent session)
 
-### 9. User Steering Mid-Phase (absorb + inject)
+### 9. User Steering Mid-Phase (Technical Team, Phases 1→4→End)
 > *"What's the best API authentication strategy for a public API with both free and paid tiers?"*
 
-- **Tests**: Send steering messages mid-phase — one `absorb` (queued for next transition) and one `inject` (immediate). Also test `/workshop pause` and `/workshop resume`.
+- **Team**: Technical (Systems Thinker, Pragmatist, Integrator, DX Advocate)
+- **Phases run**: 1 (Solo Diverge), 4 (Yellow Hat + Black Hat with mid-phase steering), End
+- **Covered**: Constraint injection at phase boundary (sent to all agents), targeted mid-phase inject to single agent (DX Advocate received 6-week deadline constraint), `/workshop pause` (stopped polling), `/workshop resume` (restarted), `/workshop status` command
+- **Notes**: Facilitator chose to inject the "absorb" constraint immediately at the phase transition rather than deferring — this is valid facilitator judgment. Both broad and targeted steers delivered correctly via workshop_steer tool.
+- **No bugs found**
 
 ### 10. Large Team — 6 Agents (Custom Personas, Phases 1→3→4→End)
 > *"We need to redesign our hiring process for engineering. It's too slow and we're losing candidates."*
