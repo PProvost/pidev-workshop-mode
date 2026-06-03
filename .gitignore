@@ -1,0 +1,10 @@
+node_modules/
+*.db
+*.db-wal
+*.db-shm
+.DS_Store
+spike/test-run/
+spike/node_modules/
+spike/package-lock.json
+package-lock.json
+workshop-board.md
