@@ -55,10 +55,13 @@
 - **Covered**: All three hats in sequence (9 hat_switch messages, 15 Phase 4 contributions), multi-round auto-nudge with contribution count tracking, contribution content included in nudge messages (eliminated facilitator's need to read tmux panes), facilitator pane focus fix after agent spawn
 - **Bugs found**: Facilitator resorting to bash+tmux to read agent output (fixed by including contribution content in nudge messages), facilitator pane losing focus after agent spawn (fixed with select-pane)
 
-### 8. Workshop with Codebase Context (agents reading files)
+### 8. Workshop with Codebase Context (Technical Team, Phases 1→4→End)
 > *"Look at this repo's package.json and extension structure. Should we split the workshop-agent into a separately installable package?"*
 
-- **Tests**: Agents using `read`, `find`, `ls` tools to inspect actual files before forming positions. Validates that agents have working tool access alongside the workshop extension.
+- **Team**: Technical (Systems Thinker, Pragmatist, Integrator, DX Advocate)
+- **Phases run**: 1 (Solo Diverge), 4 (Yellow → Black → Green hats), End
+- **Covered**: Agents using `read`, `find`, `ls` tools to inspect actual repo files, code-informed contributions referencing specific files and modules, tool access working alongside workshop extension, auto-phase-prompt on transition (new feature), pane title fix via `ctx.ui.setTitle()`
+- **Bug found**: Pane titles showing project name instead of agent name (fixed by setting title from inside agent session)
 
 ### 9. User Steering Mid-Phase (absorb + inject)
 > *"What's the best API authentication strategy for a public API with both free and paid tiers?"*
