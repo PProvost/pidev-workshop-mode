@@ -28,18 +28,21 @@ export function buildAgentCommand(opts: {
   model?: string;
   thinkingLevel?: string;
 }): string {
-  const envVars = [
-    `WORKSHOP_DB_PATH=${opts.dbPath}`,
-    `WORKSHOP_AGENT_NAME=${opts.agentName}`,
-    `WORKSHOP_SCOPES=${JSON.stringify(opts.scopes)}`,
-  ].join(" ");
-
   const extensionPath = getAgentExtensionPath();
+
+  // Quote paths and values that may contain spaces or special characters
+  const q = (s: string) => `"${s.replace(/"/g, '\\"')}"`;
+
+  const envVars = [
+    `WORKSHOP_DB_PATH=${q(opts.dbPath)}`,
+    `WORKSHOP_AGENT_NAME=${q(opts.agentName)}`,
+    `WORKSHOP_SCOPES='${JSON.stringify(opts.scopes)}'`,
+  ].join(" ");
 
   let cmd = `env ${envVars} pi --no-session`;
   cmd += ` --tools read,bash,grep,find,ls`;
-  cmd += ` -e ${extensionPath}`;
-  cmd += ` --append-system-prompt ${opts.personaPath}`;
+  cmd += ` -e ${q(extensionPath)}`;
+  cmd += ` --append-system-prompt ${q(opts.personaPath)}`;
 
   if (opts.model) {
     cmd += ` --model ${opts.model}`;

@@ -60,6 +60,7 @@ export type WorkshopLaunchInput = {
 export function createWorkshopLaunchTool(
   getState: () => WorkshopState | null,
   setState: (state: WorkshopState) => void,
+  getTmux: () => TmuxManager | null,
 ) {
   return {
     name: "workshop_launch",
@@ -151,8 +152,15 @@ export function createWorkshopLaunchTool(
       // Initialize message bus
       const bus = new MessageBus(dbPath);
 
-      // Initialize tmux manager
-      const tmux = new TmuxManager();
+      // Use the shared tmux manager from index.ts
+      const tmux = getTmux();
+      if (!tmux) {
+        bus.close();
+        return {
+          content: [{ type: "text" as const, text: "tmux manager not available." }],
+          details: {},
+        };
+      }
 
       // Build initial state
       const agentsMap = new Map<string, AgentStatus>();
@@ -205,8 +213,9 @@ export function createWorkshopLaunchTool(
       // Send the focus question to all agents after a brief delay
       // (agents need time to start up)
       setTimeout(() => {
+        const delayedBus = new MessageBus(dbPath);
         for (const persona of personas) {
-          bus.send({
+          delayedBus.send({
             fromAgent: "facilitator",
             toAgent: persona.name,
             scope: "facilitator-only",
@@ -215,7 +224,11 @@ export function createWorkshopLaunchTool(
             content: `Focus question for the workshop:\n\n"${params.focusQuestion}"\n\nPlease provide your initial response with your Position, Key Points, and Open Questions.`,
           });
         }
+        delayedBus.close();
       }, 5000);
+
+      // Close the initial bus (delayed send uses its own connection)
+      bus.close();
 
       const agentNames = personas.map((p) => p.name).join(", ");
       return {

@@ -23,6 +23,7 @@ export default function workshopMode(pi: ExtensionAPI) {
   let workshopState: WorkshopState | null = null;
   let tmuxManager: TmuxManager | null = null;
   let activityPollTimer: ReturnType<typeof setInterval> | null = null;
+  let facilitatorBus: MessageBus | null = null;
 
   // --- State accessors ---
 
@@ -44,6 +45,10 @@ export default function workshopMode(pi: ExtensionAPI) {
       clearInterval(activityPollTimer);
       activityPollTimer = null;
     }
+    if (facilitatorBus) {
+      facilitatorBus.close();
+      facilitatorBus = null;
+    }
   }
 
   function getTmux(): TmuxManager | null {
@@ -59,15 +64,16 @@ export default function workshopMode(pi: ExtensionAPI) {
     if (!workshopState) return;
 
     try {
-      const bus = new MessageBus(workshopState.dbPath);
+      if (!facilitatorBus) {
+        facilitatorBus = new MessageBus(workshopState.dbPath);
+      }
       for (const [name, agent] of workshopState.agents) {
-        const count = bus.getAgentExchangeCount(name);
+        const count = facilitatorBus.getAgentExchangeCount(name);
         if (count > agent.exchangeCount) {
           agent.exchangeCount = count;
           agent.lastActivityMs = Date.now();
         }
       }
-      bus.close();
     } catch {
       // Ignore polling errors
     }
@@ -147,9 +153,15 @@ export default function workshopMode(pi: ExtensionAPI) {
           // Initialize the tmux manager
           tmuxManager = new TmuxManager();
 
-          // Kick off the briefing conversation
-          pi.sendUserMessage(
-            "I'd like to start a workshop. What would you like to workshop today? Tell me about the idea or problem you want to explore.",
+          // Kick off the briefing conversation by injecting a facilitator message
+          pi.sendMessage(
+            {
+              customType: "workshop-start",
+              content:
+                "The user wants to start a workshop. Enter briefing mode: ask what they'd like to workshop and help them design the session.",
+              display: false,
+            },
+            { triggerTurn: true },
           );
           return;
         }
@@ -159,7 +171,7 @@ export default function workshopMode(pi: ExtensionAPI) {
 
   // --- Tools ---
 
-  pi.registerTool(createWorkshopLaunchTool(getState, setState) as any);
+  pi.registerTool(createWorkshopLaunchTool(getState, setState, getTmux) as any);
   pi.registerTool(createWorkshopTransitionTool(getState) as any);
   pi.registerTool(createWorkshopSteerTool(getState) as any);
   pi.registerTool(createWorkshopCheckInTool(getState) as any);
@@ -192,6 +204,11 @@ export default function workshopMode(pi: ExtensionAPI) {
   pi.on("session_shutdown", async () => {
     if (activityPollTimer) {
       clearInterval(activityPollTimer);
+      activityPollTimer = null;
+    }
+    if (facilitatorBus) {
+      facilitatorBus.close();
+      facilitatorBus = null;
     }
     if (tmuxManager && workshopState) {
       tmuxManager.killAllAgents();

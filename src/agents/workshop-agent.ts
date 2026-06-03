@@ -77,7 +77,7 @@ export default function workshopAgent(pi: ExtensionAPI) {
 
       for (const msg of messages) {
         // Handle scope update messages (metadata-driven)
-        if (msg.type === "steer" && msg.metadata) {
+        if (msg.metadata) {
           try {
             const meta = JSON.parse(msg.metadata);
             if (meta.updateScopes) {
@@ -89,17 +89,22 @@ export default function workshopAgent(pi: ExtensionAPI) {
           } catch { /* ignore parse errors */ }
         }
 
+        // Skip purely mechanical messages (scope updates with no user-facing content)
+        if (msg.type === "steer" && msg.metadata) {
+          try {
+            const meta = JSON.parse(msg.metadata);
+            if (meta.updateScopes && !msg.content.trim()) {
+              continue; // Pure scope update, no content to inject
+            }
+          } catch { /* inject it */ }
+        }
+
         // Inject the message into the agent's conversation
         isProcessing = true;
         const formatted = formatMessage(msg);
 
-        if (msg.from_agent === "facilitator" && msg.type === "prompt") {
-          // Initial prompts are sent as regular user messages
-          pi.sendUserMessage(formatted);
-        } else {
-          // Other messages delivered as follow-up to avoid interrupting
-          pi.sendUserMessage(formatted, { deliverAs: "followUp" });
-        }
+        // Always use followUp to avoid throwing if agent is mid-startup or streaming
+        pi.sendUserMessage(formatted, { deliverAs: "followUp" });
 
         // Only inject one message at a time — wait for agent_end
         break;

@@ -44,7 +44,7 @@ export function getAllowedScopes(
           ([a, b]) => a === agentName || b === agentName,
         );
         if (pair) {
-          const pairId = pair.sort().join("-");
+          const pairId = [...pair].sort().join("-");
           return ["facilitator-only", `pair:${pairId}` as MessageScope];
         }
       }
@@ -83,7 +83,7 @@ export function getContributionScope(
           ([a, b]) => a === agentName || b === agentName,
         );
         if (pair) {
-          const pairId = pair.sort().join("-");
+          const pairId = [...pair].sort().join("-");
           return `pair:${pairId}` as MessageScope;
         }
       }
@@ -120,7 +120,7 @@ export function getAllActiveScopes(state: WorkshopState): MessageScope[] {
     case "paired":
       if (config.pairs) {
         for (const pair of config.pairs) {
-          const pairId = pair.sort().join("-");
+          const pairId = [...pair].sort().join("-");
           scopes.push(`pair:${pairId}` as MessageScope);
         }
       }
