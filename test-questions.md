@@ -1,6 +1,6 @@
 # Workshop Mode — Test Questions
 
-## Already Tested (after final bug fixes)
+## Already Tested
 
 ### 1. Technical Debt Strategy (Exploration Team, Phases 1→2→3→End)
 > *"How should a small startup (10 engineers) approach technical debt? Should they pay it down systematically or only fix what hurts?"*
@@ -16,19 +16,23 @@
 - **Phases run**: 1 (Solo Diverge), 4 (Full Group — Yellow Hat), End
 - **Covered**: Phase skipping, hat switching (yellow), 3-agent team, moderated scope, workshop_end synthesis
 
+### 3. React App Performance — Natural Briefing (Custom Personas, Phases 1→3→4→End)
+> *"I want to workshop something but I'm not sure how to frame it. We have a React app that's gotten slow and I don't know if the problem is architectural or just needs profiling."*
+
+- **Team**: Custom personas created by facilitator (Perf, Arch, Lead, Priya)
+- **Phases run**: 0 (Briefing conversation), 1 (Solo Diverge), 3 (Paired — skipped Phase 2), 4 (Yellow Hat + Black Hat), End
+- **Covered**: Natural Phase 0 briefing flow, facilitator-proposed custom personas, phase skipping (1→3), multiple hat rounds (yellow + black), auto-nudge milestone detection, auto-nudge multi-round re-nudge fix
+- **Bugs found**: Auto-nudge not firing for Phase 3+ (added diagnostic logging), multi-round nudge blocked in Phase 4 (fixed with contribution count tracking)
+- **Also partially covers**: #4 (custom personas), #7 (multiple hat rounds)
+
 ---
 
 ## Untested — Expanding Coverage
 
-### 3. Natural Briefing Flow (Phase 0)
-> *"I want to workshop something but I'm not sure how to frame it. We have a React app that's gotten slow and I don't know if the problem is architectural or just needs profiling."*
-
-- **Tests**: Real Phase 0 conversation — facilitator asks questions, proposes personas, user negotiates the plan. No force-calling `workshop_launch`.
-
-### 4. Custom Personas (not stock teams)
+### 4. Custom Personas (partially covered by #3)
 > *"Should our developer documentation live in the repo alongside code, or in a separate docs site?"*
 
-- **Tests**: Facilitator creates custom personas (e.g., "Open Source Maintainer", "New Hire (Week 2)", "Tech Writer"). LLM generates persona definitions and passes them to `workshop_launch`.
+- **Remaining to test**: User explicitly requesting specific custom personas rather than facilitator proposing them. Personas with unusual names or special characters.
 
 ### 5. Odd Number of Agents in Pairing (edge case)
 > *"What's the right level of test coverage for a fast-moving startup — and what kinds of tests matter most?"*
@@ -40,10 +44,10 @@
 
 - **Tests**: Run through to Phase 5 (Proposal and Refinement) with open routing topology. Agents refine a facilitator-drafted consensus proposal.
 
-### 7. Multiple Hat Rounds in Phase 4 (only yellow tested)
+### 7. Multiple Hat Rounds in Phase 4 (partially covered by #3)
 > *"Should we open-source our internal build tool?"*
 
-- **Tests**: Phase 4 with all three hats sequentially — Yellow (strengths), Black (risks), Green (creative alternatives). Multiple `workshop_hat_switch` calls in one phase.
+- **Remaining to test**: Green hat (creative alternatives). All three hats in sequence without manual intervention (verifying multi-round auto-nudge fix).
 
 ### 8. Workshop with Codebase Context (agents reading files)
 > *"Look at this repo's package.json and extension structure. Should we split the workshop-agent into a separately installable package?"*
