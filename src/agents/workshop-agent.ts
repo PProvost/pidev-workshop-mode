@@ -32,10 +32,16 @@ export default function workshopAgent(pi: ExtensionAPI) {
   const bus = new MessageBus(dbPath);
   let pollTimer: ReturnType<typeof setInterval> | null = null;
   let isProcessing = false;
+  let hasHadFirstMessage = false;
   let currentPhase: PhaseNumber = 1;
   let allowedScopes: MessageScope[] = scopesJson
     ? JSON.parse(scopesJson)
     : ["facilitator-only"];
+  // In isolated mode, contributions go to facilitator only (not broadcast)
+  // In other modes, contributions are broadcast (to_agent: null)
+  let contributionTarget: string | null = allowedScopes.length === 1 && allowedScopes[0] === "facilitator-only"
+    ? "facilitator"
+    : null;
 
   /**
    * Update the allowed scopes (called when phase transitions happen).
@@ -43,7 +49,12 @@ export default function workshopAgent(pi: ExtensionAPI) {
    */
   function updateScopes(scopes: MessageScope[]) {
     allowedScopes = scopes;
-    console.error(`[workshop-agent] ${agentName} scopes updated: ${JSON.stringify(scopes)}`);
+    // If only facilitator-only scope, we're in isolated mode — send to facilitator
+    // Otherwise, broadcast
+    contributionTarget = scopes.length === 1 && scopes[0] === "facilitator-only"
+      ? "facilitator"
+      : null;
+    console.error(`[workshop-agent] ${agentName} scopes updated: ${JSON.stringify(scopes)}, target: ${contributionTarget ?? 'broadcast'}`);
   }
 
   /**
@@ -103,8 +114,14 @@ export default function workshopAgent(pi: ExtensionAPI) {
         isProcessing = true;
         const formatted = formatMessage(msg);
 
-        // Always use followUp to avoid throwing if agent is mid-startup or streaming
-        pi.sendUserMessage(formatted, { deliverAs: "followUp" });
+        if (!hasHadFirstMessage) {
+          // First message: send directly (agent is idle, no streaming)
+          hasHadFirstMessage = true;
+          pi.sendUserMessage(formatted);
+        } else {
+          // Subsequent messages: use followUp to avoid throwing if streaming
+          pi.sendUserMessage(formatted, { deliverAs: "followUp" });
+        }
 
         // Only inject one message at a time — wait for agent_end
         break;
@@ -136,7 +153,7 @@ export default function workshopAgent(pi: ExtensionAPI) {
 
       bus.send({
         fromAgent: agentName,
-        toAgent: null,
+        toAgent: contributionTarget,
         scope: responseScope,
         phase: currentPhase,
         type: "contribution",
