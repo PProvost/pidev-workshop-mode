@@ -17,6 +17,11 @@ export const workshopTransitionSchema = Type.Object({
   phaseSummary: Type.String({
     description: "Summary of the phase that just completed (written to the workshop board)",
   }),
+  phasePrompt: Type.Optional(
+    Type.String({
+      description: "Prompt to send to all agents for the new phase. If omitted, a default prompt is generated based on the phase.",
+    }),
+  ),
   pairs: Type.Optional(
     Type.Array(
       Type.Object({
@@ -38,7 +43,30 @@ export type WorkshopTransitionInput = {
   phaseSummary: string;
   pairs?: Array<{ agent1: string; agent2: string }>;
   presentationOrder?: string[];
+  phasePrompt?: string;
 };
+
+function defaultPhasePrompt(phase: PhaseNumber, state: WorkshopState): string {
+  const focus = state.focusQuestion;
+  switch (phase) {
+    case 1:
+      return `Focus question: "${focus}"\n\nProvide your independent analysis with your Position, Key Points, and Open Questions.`;
+    case 2:
+      return `We're now in the presentations round. When it's your turn, present your position to the group. When others present, you may ask clarifying questions only — no rebuttals yet.`;
+    case 3: {
+      const pairInfo = state.phaseConfig.pairs
+        ?.map(([a, b]) => `${a} ↔ ${b}`)
+        .join(", ") ?? "(pairs not assigned)";
+      return `We're now in paired synthesis. Pairs: ${pairInfo}\n\nDiscuss with your partner: What common ground do you share? What tensions or tradeoffs exist? Develop a synthesized position together.`;
+    }
+    case 4:
+      return `We're now in full group convergence. Build on the discussion so far. What are the strongest ideas? Where do tensions remain? Work toward a shared position.`;
+    case 5:
+      return `We're now in the proposal refinement phase. A draft consensus has been presented. Refine it — raise genuinely new concerns, suggest improvements, but don't rehash settled points.`;
+    default:
+      return `Entering Phase ${phase}. Continue the workshop discussion on: "${focus}"`;
+  }
+}
 
 export function createWorkshopTransitionTool(
   getState: () => WorkshopState | null,
@@ -83,23 +111,40 @@ export function createWorkshopTransitionTool(
         };
       }
 
-      // Notify agents of scope change
+      // Notify agents of scope change + send phase prompt
       const bus = new MessageBus(state.dbPath);
+      const toPhase = params.toPhase as PhaseNumber;
+      const prompt = params.phasePrompt || defaultPhasePrompt(toPhase, state);
+
       for (const [agentName] of state.agents) {
         const newScopes = getAllowedScopes(agentName, state);
+
+        // Silent scope update
         bus.send({
           fromAgent: "facilitator",
           toAgent: agentName,
           scope: "facilitator-only",
-          phase: params.toPhase as PhaseNumber,
+          phase: toPhase,
           type: "steer",
-          content: "", // No user-facing content — this is a mechanical scope update
+          content: "",
           metadata: {
             updateScopes: newScopes,
             updatePhase: params.toPhase,
             silent: true,
           },
         });
+
+        // Phase prompt (skip for Phase 6 — output phase has no agents)
+        if (toPhase < 6) {
+          bus.send({
+            fromAgent: "facilitator",
+            toAgent: agentName,
+            scope: "facilitator-only",
+            phase: toPhase,
+            type: "prompt",
+            content: prompt,
+          });
+        }
       }
       bus.close();
 
