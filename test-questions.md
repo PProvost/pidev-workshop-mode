@@ -44,10 +44,13 @@
 
 - **Tests**: Run through to Phase 5 (Proposal and Refinement) with open routing topology. Agents refine a facilitator-drafted consensus proposal.
 
-### 7. Multiple Hat Rounds in Phase 4 (partially covered by #3)
+### 7. Multiple Hat Rounds in Phase 4 (Decision Team, Phases 1→4→End)
 > *"Should we open-source our internal build tool?"*
 
-- **Remaining to test**: Green hat (creative alternatives). All three hats in sequence without manual intervention (verifying multi-round auto-nudge fix).
+- **Team**: Decision (Proponent, Opponent, Analyst)
+- **Phases run**: 0 (Briefing), 1 (Solo Diverge), 4 (Yellow → Black → Green hats), End
+- **Covered**: All three hats in sequence (9 hat_switch messages, 15 Phase 4 contributions), multi-round auto-nudge with contribution count tracking, contribution content included in nudge messages (eliminated facilitator's need to read tmux panes), facilitator pane focus fix after agent spawn
+- **Bugs found**: Facilitator resorting to bash+tmux to read agent output (fixed by including contribution content in nudge messages), facilitator pane losing focus after agent spawn (fixed with select-pane)
 
 ### 8. Workshop with Codebase Context (agents reading files)
 > *"Look at this repo's package.json and extension structure. Should we split the workshop-agent into a separately installable package?"*
