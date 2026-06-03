@@ -66,9 +66,13 @@ export class TmuxManager {
 
     this.agentPanes.push({ agentName, paneId });
 
-    // Re-tile all agent panes (skip facilitator) using tiled layout
-    // We need to apply tiled layout only to the right-side panes
+    // Re-tile all agent panes
     this.retileAgentPanes();
+
+    // Keep focus on the facilitator pane
+    try {
+      execSync(`tmux select-pane -t ${this.facilitatorPaneId}`);
+    } catch { /* best effort */ }
 
     return paneId;
   }
