@@ -93,10 +93,11 @@ export function createWorkshopTransitionTool(
           scope: "facilitator-only",
           phase: params.toPhase as PhaseNumber,
           type: "steer",
-          content: `Phase transition: now entering Phase ${params.toPhase} (${PHASE_LABELS[params.toPhase as PhaseNumber]}).`,
+          content: "", // No user-facing content — this is a mechanical scope update
           metadata: {
             updateScopes: newScopes,
             updatePhase: params.toPhase,
+            silent: true,
           },
         });
       }

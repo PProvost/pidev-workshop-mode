@@ -100,12 +100,12 @@ export default function workshopAgent(pi: ExtensionAPI) {
           } catch { /* ignore parse errors */ }
         }
 
-        // Skip purely mechanical messages (scope updates with no user-facing content)
-        if (msg.type === "steer" && msg.metadata) {
+        // Skip purely mechanical messages (scope updates, silent steers)
+        if (msg.metadata) {
           try {
             const meta = JSON.parse(msg.metadata);
-            if (meta.updateScopes && !msg.content.trim()) {
-              continue; // Pure scope update, no content to inject
+            if (meta.silent || (meta.updateScopes && !msg.content.trim())) {
+              continue; // Mechanical message, no content to inject
             }
           } catch { /* inject it */ }
         }
@@ -148,8 +148,13 @@ export default function workshopAgent(pi: ExtensionAPI) {
 
     if (texts.length > 0) {
       const response = texts.join("\n\n");
-      // Determine the scope for the response based on current allowed scopes
-      const responseScope = allowedScopes[0] ?? "facilitator-only";
+      // Determine the scope for the response:
+      // Use the most permissive scope (last one) so other agents can see it
+      // In isolated mode: "facilitator-only" (only scope)
+      // In presentation mode: "presentation:agentName" (agents read this)
+      // In paired mode: "pair:id" 
+      // In moderated/open: "moderated" or "open"
+      const responseScope = allowedScopes[allowedScopes.length - 1] ?? "facilitator-only";
 
       bus.send({
         fromAgent: agentName,
