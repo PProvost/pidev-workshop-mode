@@ -222,8 +222,12 @@ export default function workshopAgent(pi: ExtensionAPI) {
     }
   });
 
-  pi.on("session_start", async () => {
+  pi.on("session_start", async (_event, ctx) => {
     console.error(`[workshop-agent] ${agentName} connected to ${dbPath}`);
+    // Set the terminal/pane title to the agent name
+    if (ctx.hasUI) {
+      ctx.ui.setTitle(agentName);
+    }
     pollTimer = setInterval(poll, POLL_INTERVAL_MS);
   });
 
