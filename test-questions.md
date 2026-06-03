@@ -42,10 +42,13 @@
 - **Covered**: 3-agent team with odd pairing (facilitator paired 2, gave 3rd independent role), pair isolation with mixed scopes, auto-nudge Phase 3→4, autonomous hat rounds
 - **Bug found**: Facilitator forgot to prompt the paired agents after transition — only steered the unpaired Analyst. Required manual nudge. Suggests workshop_transition should auto-send phase prompts to all agents.
 
-### 6. Phase 5 — Open Topology (never tested)
-> *"We're debating whether to adopt TypeScript strictly across our Python-heavy data team. Some want gradual typing, some want to stay with Python, some want to rewrite critical services."*
+### 6. Phase 5 — Open Topology (Decision Team, Phases 1→4→5→End)
+> *"Should we adopt TypeScript strictly across our Python-heavy data team, or keep Python and only use TypeScript for frontend?"*
 
-- **Tests**: Run through to Phase 5 (Proposal and Refinement) with open routing topology. Agents refine a facilitator-drafted consensus proposal.
+- **Team**: Decision (Proponent, Opponent, Analyst)
+- **Phases run**: 1 (Solo Diverge), 4 (Yellow Hat), 5 (Proposal and Refinement — open topology), End
+- **Covered**: Open routing topology (contributions on `open` scope, broadcast to all), agents refining facilitator-drafted consensus proposal, three different topologies in one workshop (isolated → moderated → open), auto-nudge driving Phase 5 to completion, auto-phase-prompt working for Phase 5
+- **No bugs found**
 
 ### 7. Multiple Hat Rounds in Phase 4 (Decision Team, Phases 1→4→End)
 > *"Should we open-source our internal build tool?"*
