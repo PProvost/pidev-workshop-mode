@@ -34,10 +34,13 @@
 
 - **Remaining to test**: User explicitly requesting specific custom personas rather than facilitator proposing them. Personas with unusual names or special characters.
 
-### 5. Odd Number of Agents in Pairing (edge case)
+### 5. Odd Number of Agents in Pairing (Decision Team, Phases 1→3→4→End)
 > *"What's the right level of test coverage for a fast-moving startup — and what kinds of tests matter most?"*
 
-- **Tests**: 3-agent team (decision team). Phase 3 pairing with an odd number — how does the facilitator handle the agent with no partner?
+- **Team**: Decision (Proponent, Opponent, Analyst)
+- **Phases run**: 1 (Solo Diverge), 3 (Paired — odd agent count), 4 (Black + Yellow hats), End
+- **Covered**: 3-agent team with odd pairing (facilitator paired 2, gave 3rd independent role), pair isolation with mixed scopes, auto-nudge Phase 3→4, autonomous hat rounds
+- **Bug found**: Facilitator forgot to prompt the paired agents after transition — only steered the unpaired Analyst. Required manual nudge. Suggests workshop_transition should auto-send phase prompts to all agents.
 
 ### 6. Phase 5 — Open Topology (never tested)
 > *"We're debating whether to adopt TypeScript strictly across our Python-heavy data team. Some want gradual typing, some want to stay with Python, some want to rewrite critical services."*
