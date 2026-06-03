@@ -66,9 +66,11 @@ export class TmuxManager {
 
     this.agentPanes.push({ agentName, paneId });
 
-    // Set pane title to the agent name
+    // Set pane title to the agent name and lock it
+    // (prevent pi from overriding with its own terminal title)
     try {
       execSync(`tmux select-pane -t ${paneId} -T ${JSON.stringify(agentName)}`);
+      execSync(`tmux set-option -p -t ${paneId} allow-rename off`);
     } catch { /* best effort */ }
 
     // Re-tile all agent panes

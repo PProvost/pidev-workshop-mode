@@ -71,7 +71,10 @@
 
 - **Tests**: Send steering messages mid-phase — one `absorb` (queued for next transition) and one `inject` (immediate). Also test `/workshop pause` and `/workshop resume`.
 
-### 10. Large Team — 6 Agents (max size)
+### 10. Large Team — 6 Agents (Custom Personas, Phases 1→3→4→End)
 > *"We need to redesign our hiring process for engineering. It's too slow and we're losing candidates."*
 
-- **Tests**: 6 custom agents (Recruiter, Engineering Manager, Recent Hire, HR, CEO, Candidate). tmux layout with 6 panes, paired phase with 3 pairs, context/cost at scale.
+- **Team**: 6 custom agents (Recruiter, EM, NewHire, HR, CEO, Candidate)
+- **Phases run**: 1 (Solo Diverge), 3 (Paired — 3 pairs), 4 (Yellow Hat), End
+- **Covered**: Max team size (6 agents), 6-pane tmux grid layout (128×10 each), 3 simultaneous pairs with perfect isolation, all 6 agents responding in every phase, custom persona definitions via tool params, auto-nudge with 6-agent threshold
+- **Bug found**: Pane titles not sticking — `allow-rename off` fix added to prevent pi from overriding `select-pane -T` (not verified in this run, needs retest)
