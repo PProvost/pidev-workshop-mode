@@ -29,10 +29,14 @@
 
 ## Untested — Expanding Coverage
 
-### 4. Custom Personas (partially covered by #3)
+### 4. Custom Personas (3 Custom Agents, Phases 1→4→End)
 > *"Should our developer documentation live in the repo alongside code, or in a separate docs site?"*
 
-- **Remaining to test**: User explicitly requesting specific custom personas rather than facilitator proposing them. Personas with unusual names or special characters.
+- **Team**: 3 custom personas passed via tool params: "OSS Maintainer (10yr)", "Day-3 Hire", "Tech Writer"
+- **Phases run**: 1 (Solo Diverge), 4 (Yellow Hat), End
+- **Covered**: User-defined custom personas with special characters in names (parentheses, hyphens), persona file generation with sanitized filenames, agent names preserved correctly in DB and workshop board, 3-agent team
+- **Bug found**: Pane title ordering fix needed (lock before set) — `allow-rename off` must come before `select-pane -T` to prevent pi from overriding
+- **No functional bugs**
 
 ### 5. Odd Number of Agents in Pairing (Decision Team, Phases 1→3→4→End)
 > *"What's the right level of test coverage for a fast-moving startup — and what kinds of tests matter most?"*
