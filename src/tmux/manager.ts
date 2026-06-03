@@ -66,8 +66,27 @@ export class TmuxManager {
 
     this.agentPanes.push({ agentName, paneId });
 
+    // Set pane title to the agent name
+    try {
+      execSync(`tmux select-pane -t ${paneId} -T ${JSON.stringify(agentName)}`);
+    } catch { /* best effort */ }
+
     // Re-tile all agent panes
     this.retileAgentPanes();
+
+    // Enable pane border labels on the window (once)
+    if (this.agentPanes.length === 1) {
+      try {
+        const windowId = execSync(
+          `tmux display-message -p -t ${this.facilitatorPaneId} "#{window_id}"`,
+        ).toString().trim();
+        // Show pane titles at the top of each pane border
+        execSync(`tmux set-option -t ${windowId} pane-border-status top`);
+        execSync(`tmux set-option -t ${windowId} pane-border-format "#{?pane_title,#{pane_title},}"`);
+        // Also label the facilitator pane
+        execSync(`tmux select-pane -t ${this.facilitatorPaneId} -T "Facilitator"`);
+      } catch { /* best effort */ }
+    }
 
     // Keep focus on the facilitator pane
     try {
